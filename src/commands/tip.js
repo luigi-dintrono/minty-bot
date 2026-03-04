@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { tipService } from '../services/tip-service.js';
-import { createSuccessEmbed, createErrorEmbed } from '../utils/formatters.js';
+import { configService } from '../services/config-service.js';
+import { createTipLinkEmbed, createErrorEmbed } from '../utils/formatters.js';
 import { formatCurrency } from '../utils/formatters.js';
 
 export default {
@@ -13,34 +14,25 @@ export default {
         .setDescription('Tip amount in USD')
         .setRequired(true)
         .setMinValue(0.01)
-        .setMaxValue(10000)
+        .setMaxValue(10000),
     ),
 
   async execute(interaction) {
     const amount = interaction.options.getNumber('amount');
     const guildId = interaction.guildId;
     const fanId = interaction.user.id;
-    const fanName = interaction.user.displayName || interaction.user.username;
 
     await interaction.deferReply({ ephemeral: true });
 
     try {
-      const result = await tipService.processTip(
-        interaction.client,
-        guildId,
-        fanId,
-        fanName,
-        amount
-      );
+      const config = configService.getCreatorConfig(guildId);
+      const creatorName = config?.mintstarsDisplayName || config?.mintstarsUsername || 'Creator';
 
-      const embed = createSuccessEmbed(
-        'Tip Sent!',
-        `You've successfully sent ${formatCurrency(amount)} to the creator!${
-          result.announcementPosted ? '\n\nYour tip has been announced in the creator\'s announcement channel!' : ''
-        }`
-      );
+      const { paymentUrl } = await tipService.generateTipLink(guildId, fanId, amount);
 
-      await interaction.editReply({ embeds: [embed] });
+      const { embed, row } = createTipLinkEmbed(creatorName, amount, paymentUrl);
+
+      await interaction.editReply({ embeds: [embed], components: [row] });
     } catch (error) {
       console.error('Error processing tip:', error);
       await interaction.editReply({

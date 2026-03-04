@@ -1,106 +1,80 @@
-import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
+import { SlashCommandBuilder, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
 import { configService } from '../services/config-service.js';
-import { mintsarsAPI } from '../services/mintsars-api.js';
+import { mintstarsAPI } from '../services/mintstars-api.js';
 import { validateUrl } from '../utils/validators.js';
 import { createSuccessEmbed, createErrorEmbed, createInfoEmbed } from '../utils/formatters.js';
+import { BOT_CONFIG } from '../config/bot-config.js';
 
 export default {
   data: new SlashCommandBuilder()
     .setName('setup')
-    .setDescription('Set up your Mintsars creator configuration')
-    .addSubcommand(subcommand =>
-      subcommand
+    .setDescription('Set up your MintStars creator configuration')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addSubcommand(sub =>
+      sub
         .setName('account')
-        .setDescription('Link your Mintsars account')
-        .addStringOption(option =>
-          option
-            .setName('token')
-            .setDescription('Your Mintsars authentication token')
-            .setRequired(true)
-        )
+        .setDescription('Link your MintStars creator account')
+        .addStringOption(opt =>
+          opt.setName('token').setDescription('Your MintStars API / auth token').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
         .setName('tip-link')
         .setDescription('Set your tip link')
-        .addStringOption(option =>
-          option
-            .setName('url')
-            .setDescription('Your Mintsars tip link')
-            .setRequired(true)
-        )
+        .addStringOption(opt =>
+          opt.setName('url').setDescription('Your MintStars tip link').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
         .setName('creator-link')
         .setDescription('Set your creator page link')
-        .addStringOption(option =>
-          option
-            .setName('url')
-            .setDescription('Your Mintsars creator page URL')
-            .setRequired(true)
-        )
+        .addStringOption(opt =>
+          opt.setName('url').setDescription('Your MintStars creator page URL').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
         .setName('announcements')
         .setDescription('Configure announcement settings')
-        .addChannelOption(option =>
-          option
-            .setName('channel')
-            .setDescription('Channel for announcements')
-            .setRequired(true)
+        .addChannelOption(opt =>
+          opt.setName('channel').setDescription('Channel for announcements').setRequired(true),
         )
-        .addBooleanOption(option =>
-          option
-            .setName('all-posts')
-            .setDescription('Announce all posts')
-            .setRequired(false)
-        )
-        .addBooleanOption(option =>
-          option
-            .setName('limited-edition')
-            .setDescription('Announce limited edition content')
-            .setRequired(false)
-        )
-        .addBooleanOption(option =>
-          option
-            .setName('videos')
-            .setDescription('Announce videos')
-            .setRequired(false)
-        )
-        .addBooleanOption(option =>
-          option
-            .setName('photos')
-            .setDescription('Announce photos')
-            .setRequired(false)
-        )
-        .addBooleanOption(option =>
-          option
-            .setName('tips')
-            .setDescription('Announce tips')
-            .setRequired(false)
-        )
+        .addBooleanOption(opt => opt.setName('all-posts').setDescription('Announce all posts'))
+        .addBooleanOption(opt => opt.setName('limited-edition').setDescription('Announce limited edition content'))
+        .addBooleanOption(opt => opt.setName('videos').setDescription('Announce videos'))
+        .addBooleanOption(opt => opt.setName('photos').setDescription('Announce photos'))
+        .addBooleanOption(opt => opt.setName('tips').setDescription('Announce tips')),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
+        .setName('tip-threshold')
+        .setDescription('Set the minimum tip amount that triggers an announcement')
+        .addNumberOption(opt =>
+          opt
+            .setName('amount')
+            .setDescription('Minimum tip amount in USD (0 to announce all)')
+            .setRequired(true)
+            .setMinValue(0),
+        ),
+    )
+    .addSubcommand(sub =>
+      sub
         .setName('booking')
         .setDescription('Configure booking availability')
-        .addBooleanOption(option =>
-          option
-            .setName('enabled')
-            .setDescription('Enable booking system')
-            .setRequired(true)
-        )
+        .addBooleanOption(opt =>
+          opt.setName('enabled').setDescription('Enable booking system').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
         .setName('availability')
         .setDescription('Set your booking availability')
-        .addStringOption(option =>
-          option
+        .addStringOption(opt =>
+          opt
             .setName('day')
-            .setDescription('Day of the week (Monday, Tuesday, etc.)')
+            .setDescription('Day of the week')
             .setRequired(true)
             .addChoices(
               { name: 'Monday', value: 'Monday' },
@@ -109,31 +83,26 @@ export default {
               { name: 'Thursday', value: 'Thursday' },
               { name: 'Friday', value: 'Friday' },
               { name: 'Saturday', value: 'Saturday' },
-              { name: 'Sunday', value: 'Sunday' }
-            )
+              { name: 'Sunday', value: 'Sunday' },
+            ),
         )
-        .addStringOption(option =>
-          option
-            .setName('times')
-            .setDescription('Comma-separated time slots (e.g., "10:00 AM, 2:00 PM, 6:00 PM")')
-            .setRequired(true)
-        )
+        .addStringOption(opt =>
+          opt.setName('times').setDescription('Comma-separated time slots (e.g. "10:00 AM, 2:00 PM")').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
+    .addSubcommand(sub =>
+      sub
         .setName('tip-template')
-        .setDescription('Set custom tip message template')
-        .addStringOption(option =>
-          option
-            .setName('template')
-            .setDescription('Template with ${fan} and ${amount} variables')
-            .setRequired(true)
-        )
+        .setDescription('Set custom tip announcement message template')
+        .addStringOption(opt =>
+          opt.setName('template').setDescription('Template with ${fan} and ${amount} variables').setRequired(true),
+        ),
     )
-    .addSubcommand(subcommand =>
-      subcommand
-        .setName('view')
-        .setDescription('View your current configuration')
+    .addSubcommand(sub =>
+      sub.setName('view').setDescription('View your current configuration'),
+    )
+    .addSubcommand(sub =>
+      sub.setName('unlink').setDescription('Unlink MintStars account from this server'),
     ),
 
   async execute(interaction) {
@@ -142,220 +111,309 @@ export default {
 
     try {
       switch (subcommand) {
-        case 'account': {
-          const token = interaction.options.getString('token');
-          
-          await interaction.deferReply({ ephemeral: true });
-          
-          try {
-            const result = await mintsarsAPI.authenticateUser(token);
-            
-            if (result.success) {
-              configService.setMintsarsUserId(guildId, result.user.id);
-              
-              await interaction.editReply({
-                embeds: [createSuccessEmbed(
-                  'Account Linked',
-                  `Successfully linked account: **${result.user.displayName}** (${result.user.username})`
-                )],
-              });
-            }
-          } catch (error) {
-            await interaction.editReply({
-              embeds: [createErrorEmbed('Authentication Failed', error.message)],
-            });
-          }
-          break;
-        }
-
-        case 'tip-link': {
-          const url = interaction.options.getString('url');
-          const validation = validateUrl(url);
-          
-          if (!validation.valid) {
-            await interaction.reply({
-              embeds: [createErrorEmbed('Invalid URL', validation.error)],
-              ephemeral: true,
-            });
-            return;
-          }
-          
-          configService.setTipLink(guildId, url);
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed('Tip Link Set', `Tip link configured: ${url}`)],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'creator-link': {
-          const url = interaction.options.getString('url');
-          const validation = validateUrl(url);
-          
-          if (!validation.valid) {
-            await interaction.reply({
-              embeds: [createErrorEmbed('Invalid URL', validation.error)],
-              ephemeral: true,
-            });
-            return;
-          }
-          
-          configService.setCreatorPageLink(guildId, url);
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed('Creator Link Set', `Creator page link configured: ${url}`)],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'announcements': {
-          const channel = interaction.options.getChannel('channel');
-          
-          if (!channel.isTextBased()) {
-            await interaction.reply({
-              embeds: [createErrorEmbed('Invalid Channel', 'Please select a text channel.')],
-              ephemeral: true,
-            });
-            return;
-          }
-          
-          configService.setAnnouncementChannel(guildId, channel.id);
-          
-          const settings = {};
-          const allPosts = interaction.options.getBoolean('all-posts');
-          const limitedEdition = interaction.options.getBoolean('limited-edition');
-          const videos = interaction.options.getBoolean('videos');
-          const photos = interaction.options.getBoolean('photos');
-          const tips = interaction.options.getBoolean('tips');
-          
-          if (allPosts !== null) settings.allPosts = allPosts;
-          if (limitedEdition !== null) settings.limitedEdition = limitedEdition;
-          if (videos !== null) settings.videos = videos;
-          if (photos !== null) settings.photos = photos;
-          if (tips !== null) settings.tips = tips;
-          
-          if (Object.keys(settings).length > 0) {
-            configService.updateAnnouncementSettings(guildId, settings);
-          }
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed(
-              'Announcements Configured',
-              `Announcement channel set to: ${channel}\nSettings updated.`
-            )],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'booking': {
-          const enabled = interaction.options.getBoolean('enabled');
-          
-          configService.setBookingEnabled(guildId, enabled);
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed(
-              'Booking System',
-              `Booking system ${enabled ? 'enabled' : 'disabled'}.\nUse \`/setup availability\` to set your available time slots.`
-            )],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'availability': {
-          const day = interaction.options.getString('day');
-          const timesString = interaction.options.getString('times');
-          
-          // Parse time slots
-          const timeSlots = timesString.split(',').map(t => t.trim()).filter(t => t.length > 0);
-          
-          if (timeSlots.length === 0) {
-            await interaction.reply({
-              embeds: [createErrorEmbed('Invalid Times', 'Please provide at least one time slot.')],
-              ephemeral: true,
-            });
-            return;
-          }
-          
-          // Get current availability
-          const currentAvailability = configService.getAvailability(guildId);
-          
-          // Remove existing entry for this day if it exists
-          const filtered = currentAvailability.filter(a => a.day !== day);
-          
-          // Add new entry
-          filtered.push({ day, timeSlots });
-          
-          configService.setAvailability(guildId, filtered);
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed(
-              'Availability Set',
-              `Set availability for **${day}**: ${timeSlots.join(', ')}\n\nYou can set availability for other days by running this command again.`
-            )],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'tip-template': {
-          const template = interaction.options.getString('template');
-          
-          configService.setTipMessageTemplate(guildId, template);
-          
-          await interaction.reply({
-            embeds: [createSuccessEmbed('Template Set', `Tip message template updated.`)],
-            ephemeral: true,
-          });
-          break;
-        }
-
-        case 'view': {
-          const config = configService.getCreatorConfig(guildId);
-          
-          if (!config) {
-            await interaction.reply({
-              embeds: [createInfoEmbed('No Configuration', 'You haven\'t set up your configuration yet. Use `/setup` subcommands to configure.')],
-              ephemeral: true,
-            });
-            return;
-          }
-          
-          const embed = new EmbedBuilder()
-            .setColor(0x5865F2)
-            .setTitle('Current Configuration')
-            .addFields(
-              { name: 'Mintsars User ID', value: config.mintsarsUserId || 'Not set', inline: true },
-              { name: 'Tip Link', value: config.tipLink || 'Not set', inline: true },
-              { name: 'Creator Page', value: config.creatorPageLink || 'Not set', inline: true },
-              { name: 'Announcement Channel', value: config.announcementChannelId ? `<#${config.announcementChannelId}>` : 'Not set', inline: true },
-              { name: 'Booking Enabled', value: config.bookingEnabled ? 'Yes' : 'No', inline: true },
-              { name: 'Announcement Settings', 
-                value: `All Posts: ${config.announcementSettings.allPosts ? '✅' : '❌'}\n` +
-                       `Limited Edition: ${config.announcementSettings.limitedEdition ? '✅' : '❌'}\n` +
-                       `Videos: ${config.announcementSettings.videos ? '✅' : '❌'}\n` +
-                       `Photos: ${config.announcementSettings.photos ? '✅' : '❌'}\n` +
-                       `Tips: ${config.announcementSettings.tips ? '✅' : '❌'}`,
-                inline: false }
-            )
-            .setTimestamp();
-          
-          await interaction.reply({
-            embeds: [embed],
-            ephemeral: true,
-          });
-          break;
-        }
+        case 'account':
+          return await handleAccount(interaction, guildId);
+        case 'tip-link':
+          return await handleTipLink(interaction, guildId);
+        case 'creator-link':
+          return await handleCreatorLink(interaction, guildId);
+        case 'announcements':
+          return await handleAnnouncements(interaction, guildId);
+        case 'tip-threshold':
+          return await handleTipThreshold(interaction, guildId);
+        case 'booking':
+          return await handleBooking(interaction, guildId);
+        case 'availability':
+          return await handleAvailability(interaction, guildId);
+        case 'tip-template':
+          return await handleTipTemplate(interaction, guildId);
+        case 'view':
+          return await handleView(interaction, guildId);
+        case 'unlink':
+          return await handleUnlink(interaction, guildId);
       }
     } catch (error) {
       console.error('Error in setup command:', error);
-      await interaction.reply({
+      const msg = {
         embeds: [createErrorEmbed('Error', 'An error occurred while processing your request.')],
         ephemeral: true,
-      });
+      };
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(msg);
+      } else {
+        await interaction.reply(msg);
+      }
     }
   },
 };
+
+// ---------------------------------------------------------------------------
+// Sub-command handlers
+// ---------------------------------------------------------------------------
+
+async function handleAccount(interaction, guildId) {
+  const token = interaction.options.getString('token');
+  await interaction.deferReply({ ephemeral: true });
+
+  try {
+    // Validate the token with MintStars and fetch creator profile
+    const profile = await mintstarsAPI.validateCreatorToken(token);
+
+    if (!profile?.id) {
+      return await interaction.editReply({
+        embeds: [createErrorEmbed('Authentication Failed', 'Could not verify creator account. Please check your token.')],
+      });
+    }
+
+    // Persist the link between this guild and the creator
+    configService.linkCreatorAccount(guildId, {
+      creatorId: profile.id,
+      username: profile.username,
+      displayName: profile.displayName,
+      avatar: profile.avatar,
+      verified: profile.verified,
+      apiToken: token,
+      linkedBy: interaction.user.id,
+    });
+
+    // Attempt to register webhooks with MintStars
+    try {
+      const webhookUrl = buildWebhookBaseUrl();
+      if (webhookUrl) {
+        const wh = await mintstarsAPI.registerWebhook(token, webhookUrl, [
+          'tip.received',
+          'media.published',
+        ]);
+        configService.setWebhookInfo(guildId, wh.webhookId, wh.secret);
+      }
+    } catch (whErr) {
+      console.warn('Could not auto-register webhooks with MintStars:', whErr.message);
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0x57F287)
+      .setTitle('✅ MintStars Account Linked')
+      .setDescription(
+        `Successfully linked to **${profile.displayName}** (@${profile.username})`
+      )
+      .addFields(
+        { name: 'Creator ID', value: profile.id, inline: true },
+        { name: 'Verified', value: profile.verified ? 'Yes' : 'No', inline: true },
+      )
+      .setThumbnail(profile.avatar || null)
+      .setTimestamp()
+      .setFooter({ text: 'MintStars' });
+
+    await interaction.editReply({ embeds: [embed] });
+  } catch (error) {
+    await interaction.editReply({
+      embeds: [createErrorEmbed('Authentication Failed', error.message)],
+    });
+  }
+}
+
+async function handleTipLink(interaction, guildId) {
+  const url = interaction.options.getString('url');
+  const v = validateUrl(url);
+  if (!v.valid) {
+    return interaction.reply({ embeds: [createErrorEmbed('Invalid URL', v.error)], ephemeral: true });
+  }
+  configService.setTipLink(guildId, url);
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Tip Link Set', `Tip link configured: ${url}`)],
+    ephemeral: true,
+  });
+}
+
+async function handleCreatorLink(interaction, guildId) {
+  const url = interaction.options.getString('url');
+  const v = validateUrl(url);
+  if (!v.valid) {
+    return interaction.reply({ embeds: [createErrorEmbed('Invalid URL', v.error)], ephemeral: true });
+  }
+  configService.setCreatorPageLink(guildId, url);
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Creator Link Set', `Creator page link configured: ${url}`)],
+    ephemeral: true,
+  });
+}
+
+async function handleAnnouncements(interaction, guildId) {
+  const channel = interaction.options.getChannel('channel');
+  if (!channel.isTextBased()) {
+    return interaction.reply({
+      embeds: [createErrorEmbed('Invalid Channel', 'Please select a text channel.')],
+      ephemeral: true,
+    });
+  }
+
+  configService.setAnnouncementChannel(guildId, channel.id);
+
+  const settings = {};
+  const fields = { 'all-posts': 'allPosts', 'limited-edition': 'limitedEdition', videos: 'videos', photos: 'photos', tips: 'tips' };
+  for (const [optName, key] of Object.entries(fields)) {
+    const val = interaction.options.getBoolean(optName);
+    if (val !== null) settings[key] = val;
+  }
+  if (Object.keys(settings).length > 0) {
+    configService.updateAnnouncementSettings(guildId, settings);
+  }
+
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Announcements Configured', `Announcement channel set to: ${channel}\nSettings updated.`)],
+    ephemeral: true,
+  });
+}
+
+async function handleTipThreshold(interaction, guildId) {
+  const amount = interaction.options.getNumber('amount');
+  configService.setMinTipThreshold(guildId, amount);
+  const desc = amount > 0
+    ? `Only tips of **$${amount.toFixed(2)}** or more will be announced.`
+    : 'All tips will be announced.';
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Tip Threshold Updated', desc)],
+    ephemeral: true,
+  });
+}
+
+async function handleBooking(interaction, guildId) {
+  const enabled = interaction.options.getBoolean('enabled');
+  configService.setBookingEnabled(guildId, enabled);
+  await interaction.reply({
+    embeds: [createSuccessEmbed(
+      'Booking System',
+      `Booking system ${enabled ? 'enabled' : 'disabled'}.\nUse \`/setup availability\` to set your available time slots.`,
+    )],
+    ephemeral: true,
+  });
+}
+
+async function handleAvailability(interaction, guildId) {
+  const day = interaction.options.getString('day');
+  const timesString = interaction.options.getString('times');
+  const timeSlots = timesString.split(',').map(t => t.trim()).filter(Boolean);
+
+  if (timeSlots.length === 0) {
+    return interaction.reply({
+      embeds: [createErrorEmbed('Invalid Times', 'Please provide at least one time slot.')],
+      ephemeral: true,
+    });
+  }
+
+  const current = configService.getAvailability(guildId).filter(a => a.day !== day);
+  current.push({ day, timeSlots });
+  configService.setAvailability(guildId, current);
+
+  await interaction.reply({
+    embeds: [createSuccessEmbed(
+      'Availability Set',
+      `Set availability for **${day}**: ${timeSlots.join(', ')}\n\nYou can set availability for other days by running this command again.`,
+    )],
+    ephemeral: true,
+  });
+}
+
+async function handleTipTemplate(interaction, guildId) {
+  const template = interaction.options.getString('template');
+  configService.setTipMessageTemplate(guildId, template);
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Template Set', 'Tip message template updated.')],
+    ephemeral: true,
+  });
+}
+
+async function handleView(interaction, guildId) {
+  const config = configService.getCreatorConfig(guildId);
+
+  if (!config) {
+    return interaction.reply({
+      embeds: [createInfoEmbed('No Configuration', 'You haven\'t set up your configuration yet. Use `/setup account` to get started.')],
+      ephemeral: true,
+    });
+  }
+
+  const s = config.announcementSettings;
+  const embed = new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle('Current Configuration')
+    .addFields(
+      { name: 'MintStars Creator', value: config.mintstarsUsername ? `@${config.mintstarsUsername} (${config.mintstarsCreatorId})` : 'Not linked', inline: false },
+      { name: 'Verified', value: config.mintstarsVerified ? 'Yes' : 'No', inline: true },
+      { name: 'Linked At', value: config.linkedAt || 'N/A', inline: true },
+      { name: 'Tip Link', value: config.tipLink || 'Not set', inline: false },
+      { name: 'Creator Page', value: config.creatorPageLink || 'Not set', inline: false },
+      { name: 'Announcement Channel', value: config.announcementChannelId ? `<#${config.announcementChannelId}>` : 'Not set', inline: true },
+      { name: 'Min Tip Threshold', value: config.minTipThreshold > 0 ? `$${config.minTipThreshold.toFixed(2)}` : 'None (all tips)', inline: true },
+      { name: 'Booking Enabled', value: config.bookingEnabled ? 'Yes' : 'No', inline: true },
+      {
+        name: 'Announcement Settings',
+        value:
+          `All Posts: ${s.allPosts ? '✅' : '❌'}\n` +
+          `Limited Edition: ${s.limitedEdition ? '✅' : '❌'}\n` +
+          `Videos: ${s.videos ? '✅' : '❌'}\n` +
+          `Photos: ${s.photos ? '✅' : '❌'}\n` +
+          `Tips: ${s.tips ? '✅' : '❌'}`,
+        inline: false,
+      },
+      { name: 'Webhook Registered', value: config.webhookId ? `Yes (${config.webhookId})` : 'No', inline: true },
+    )
+    .setTimestamp();
+
+  if (config.mintstarsAvatarUrl) embed.setThumbnail(config.mintstarsAvatarUrl);
+
+  await interaction.reply({ embeds: [embed], ephemeral: true });
+}
+
+async function handleUnlink(interaction, guildId) {
+  const config = configService.getCreatorConfig(guildId);
+
+  if (!config?.mintstarsCreatorId) {
+    return interaction.reply({
+      embeds: [createInfoEmbed('Not Linked', 'This server is not linked to a MintStars account.')],
+      ephemeral: true,
+    });
+  }
+
+  // Try to unregister the webhook if we have one
+  if (config.webhookId && config.mintstarsApiToken) {
+    try {
+      await mintstarsAPI.unregisterWebhook(config.mintstarsApiToken, config.webhookId);
+    } catch (err) {
+      console.warn('Could not unregister webhook during unlink:', err.message);
+    }
+  }
+
+  const username = config.mintstarsUsername;
+  configService.updateCreatorConfig(guildId, {
+    mintstarsCreatorId: '',
+    mintstarsUsername: '',
+    mintstarsDisplayName: '',
+    mintstarsAvatarUrl: '',
+    mintstarsVerified: false,
+    mintstarsApiToken: '',
+    webhookId: '',
+    webhookSecret: '',
+    linkedAt: null,
+    linkedBy: '',
+  });
+
+  await interaction.reply({
+    embeds: [createSuccessEmbed('Account Unlinked', `MintStars account @${username || 'unknown'} has been unlinked from this server.`)],
+    ephemeral: true,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function buildWebhookBaseUrl() {
+  const host = process.env.WEBHOOK_PUBLIC_URL;
+  if (host) return host.replace(/\/$/, '');
+
+  const port = BOT_CONFIG.webhookPort;
+  if (port) return `http://localhost:${port}`;
+
+  return null;
+}

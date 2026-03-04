@@ -1,111 +1,108 @@
-import { mintsarsAPI } from './mintsars-api.js';
+import { mintstarsAPI } from './mintstars-api.js';
 import { database } from './database.js';
 import { configService } from './config-service.js';
 import { announcementService } from './announcement-service.js';
 import { validateAmount } from '../utils/validators.js';
+import { generateSecureTipLink } from '../utils/crypto.js';
 import { Tip } from '../models/tip.js';
 
 /**
- * Tip service for processing tips
+ * Tip service – handles both the tip-link generation flow
+ * and the webhook-driven announcement flow.
  */
 class TipService {
   /**
-   * Process a tip
-   * @param {Object} client - Discord client
-   * @param {string} guildId - Discord guild ID
-   * @param {string} fanId - Discord user ID of the fan
-   * @param {string} fanName - Display name of the fan
-   * @param {number} amount - Tip amount
-   * @returns {Promise<Object>} Tip result
+   * Generate a secure payment link for tipping.
+   *
+   * Preferred flow: generate a link → user opens link in browser → pays →
+   * MintStars fires webhook → bot announces the tip.
+   *
+   * @returns {Promise<{paymentUrl: string, amount: number}>}
    */
-  async processTip(client, guildId, fanId, fanName, amount) {
-    // Validate amount
+  async generateTipLink(guildId, fanId, amount) {
     const validation = validateAmount(amount);
-    if (!validation.valid) {
-      throw new Error(validation.error);
-    }
+    if (!validation.valid) throw new Error(validation.error);
 
-    const validatedAmount = validation.amount;
-
-    // Get creator config
     const config = configService.getCreatorConfig(guildId);
-    if (!config || !config.mintsarsUserId) {
-      throw new Error('Creator not configured. Please run /setup first.');
+    if (!config?.mintstarsCreatorId) {
+      throw new Error('Creator not configured. Please run /setup account first.');
     }
 
-    // Process tip via Mintsars API
-    let transaction;
+    const creatorId = config.mintstarsCreatorId;
+
+    // Try the MintStars API first; fall back to locally-signed link
     try {
-      const result = await mintsarsAPI.processTip(
-        config.mintsarsUserId,
-        validatedAmount,
-        fanId
-      );
-      
-      if (!result.success) {
-        throw new Error('Failed to process tip');
-      }
-      
-      transaction = result.transaction;
-    } catch (error) {
-      console.error('Error processing tip:', error);
-      throw new Error(`Failed to process tip: ${error.message}`);
-    }
-
-    // Create tip record
-    const tip = new Tip({
-      guildId,
-      creatorId: config.mintsarsUserId,
-      fanId,
-      amount: validatedAmount,
-      transactionId: transaction.id,
-    });
-
-    database.createTip(guildId, tip);
-
-    // Post announcement if enabled
-    let messageId = null;
-    try {
-      messageId = await announcementService.postTipAnnouncement(
-        client,
+      const result = await mintstarsAPI.createTipPaymentLink(creatorId, validation.amount, {
+        discordUserId: fanId,
         guildId,
-        fanId,
-        fanName,
-        validatedAmount
-      );
-      
-      if (messageId) {
-        tip.messageId = messageId;
-        // Update tip record with message ID
-        const tips = database.getTips(guildId);
-        const tipIndex = tips.findIndex(t => t.transactionId === transaction.id);
-        if (tipIndex !== -1) {
-          tips[tipIndex].messageId = messageId;
-        }
-      }
-    } catch (error) {
-      console.error('Error posting tip announcement:', error);
-      // Don't fail the tip if announcement fails
+      });
+      return { paymentUrl: result.paymentUrl, amount: validation.amount };
+    } catch (apiErr) {
+      console.warn('MintStars tip-link API unavailable, falling back to signed link:', apiErr.message);
     }
 
-    return {
-      success: true,
-      transaction,
-      tip,
-      announcementPosted: messageId !== null,
-    };
+    // Fallback: locally-signed link using the creator's tip page
+    const paymentUrl = generateSecureTipLink(creatorId, validation.amount, fanId);
+    return { paymentUrl, amount: validation.amount };
   }
 
   /**
-   * Roll a random tip amount
-   * @param {number} min - Minimum amount
-   * @param {number} max - Maximum amount
-   * @returns {number} Random amount
+   * Record a completed tip (called when we receive the webhook from MintStars)
+   * and post the announcement.
+   */
+  async recordTipAndAnnounce(client, { creatorId, tipperName, tipperId, amount, transactionId }) {
+    const guildIds = configService.getGuildsByCreatorId(creatorId);
+    if (guildIds.length === 0) {
+      console.warn(`No guilds linked to creator ${creatorId} for tip announcement`);
+      return [];
+    }
+
+    const results = [];
+
+    for (const guildId of guildIds) {
+      const config = configService.getCreatorConfig(guildId);
+      if (!config) continue;
+
+      // Persist tip record regardless of threshold
+      const tip = new Tip({
+        guildId,
+        creatorId,
+        fanId: tipperId || 'anonymous',
+        amount,
+        transactionId: transactionId || `wh_${Date.now()}`,
+      });
+      database.createTip(guildId, tip);
+
+      // Respect minimum tip threshold for announcements
+      if (amount < (config.minTipThreshold || 0)) {
+        results.push({ guildId, announced: false, reason: 'below_threshold', tipId: tip.transactionId });
+        continue;
+      }
+
+      // Post announcement
+      let messageId = null;
+      try {
+        const creatorName = config.mintstarsDisplayName || config.mintstarsUsername || 'Creator';
+        messageId = await announcementService.postTipAnnouncement(
+          client, guildId, tipperId, tipperName || 'Anonymous', amount, creatorName,
+        );
+        tip.messageId = messageId;
+      } catch (err) {
+        console.error(`Error posting tip announcement for guild ${guildId}:`, err);
+      }
+
+      results.push({ guildId, announced: !!messageId, tipId: tip.transactionId });
+    }
+
+    return results;
+  }
+
+  /**
+   * Roll a random tip amount.
    */
   rollTipAmount(min = 1, max = 100) {
     const minAmount = Math.max(1, Math.floor(min));
     const maxAmount = Math.max(minAmount, Math.floor(max));
-    
     return Math.floor(Math.random() * (maxAmount - minAmount + 1)) + minAmount;
   }
 }
