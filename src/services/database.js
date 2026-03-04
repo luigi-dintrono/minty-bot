@@ -4,19 +4,22 @@ import { Booking } from '../models/booking.js';
 import { Tip } from '../models/tip.js';
 
 /**
- * Mocked database service using in-memory storage
- * This can be easily swapped for a real database implementation
+ * In-memory database service.
+ * Can be swapped for a persistent store (PostgreSQL, MongoDB, etc.) in production.
  */
 class Database {
   constructor() {
-    // In-memory storage
-    this.creators = new Map(); // guildId -> CreatorConfig
-    this.customCommands = new Map(); // guildId -> Map<commandName, CustomCommand>
-    this.bookings = new Map(); // guildId -> Array<Booking>
-    this.tips = new Map(); // guildId -> Array<Tip>
+    this.creators = new Map();        // guildId → CreatorConfig
+    this.creatorIndex = new Map();    // mintstarsCreatorId → Set<guildId>
+    this.customCommands = new Map();  // guildId → Map<commandName, CustomCommand>
+    this.bookings = new Map();        // guildId → Booking[]
+    this.tips = new Map();            // guildId → Tip[]
   }
 
-  // Creator Config Methods
+  // ---------------------------------------------------------------------------
+  // Creator Config
+  // ---------------------------------------------------------------------------
+
   getCreatorConfig(guildId) {
     return this.creators.get(guildId) || null;
   }
@@ -25,15 +28,55 @@ class Database {
     if (!(config instanceof CreatorConfig)) {
       config = new CreatorConfig({ ...config, guildId });
     }
+
+    // Remove old reverse-index entry if creator ID changed
+    const old = this.creators.get(guildId);
+    if (old?.mintstarsCreatorId && old.mintstarsCreatorId !== config.mintstarsCreatorId) {
+      const set = this.creatorIndex.get(old.mintstarsCreatorId);
+      if (set) {
+        set.delete(guildId);
+        if (set.size === 0) this.creatorIndex.delete(old.mintstarsCreatorId);
+      }
+    }
+
     this.creators.set(guildId, config);
+
+    // Update reverse index
+    if (config.mintstarsCreatorId) {
+      if (!this.creatorIndex.has(config.mintstarsCreatorId)) {
+        this.creatorIndex.set(config.mintstarsCreatorId, new Set());
+      }
+      this.creatorIndex.get(config.mintstarsCreatorId).add(guildId);
+    }
+
     return config;
   }
 
   deleteCreatorConfig(guildId) {
+    const old = this.creators.get(guildId);
+    if (old?.mintstarsCreatorId) {
+      const set = this.creatorIndex.get(old.mintstarsCreatorId);
+      if (set) {
+        set.delete(guildId);
+        if (set.size === 0) this.creatorIndex.delete(old.mintstarsCreatorId);
+      }
+    }
     return this.creators.delete(guildId);
   }
 
-  // Custom Command Methods
+  /**
+   * Look up all guild IDs linked to a given MintStars creator ID.
+   * Returns an array so we can support one creator across multiple servers.
+   */
+  getGuildsByCreatorId(mintstarsCreatorId) {
+    const set = this.creatorIndex.get(mintstarsCreatorId);
+    return set ? Array.from(set) : [];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Custom Commands
+  // ---------------------------------------------------------------------------
+
   getCustomCommand(guildId, commandName) {
     const commands = this.customCommands.get(guildId);
     if (!commands) return null;
@@ -50,11 +93,9 @@ class Database {
     if (!(command instanceof CustomCommand)) {
       command = new CustomCommand({ ...command, guildId });
     }
-    
     if (!this.customCommands.has(guildId)) {
       this.customCommands.set(guildId, new Map());
     }
-    
     this.customCommands.get(guildId).set(command.commandName, command);
     return command;
   }
@@ -65,34 +106,27 @@ class Database {
     return commands.delete(commandName);
   }
 
-  // Booking Methods
+  // ---------------------------------------------------------------------------
+  // Bookings
+  // ---------------------------------------------------------------------------
+
   createBooking(guildId, booking) {
     if (!(booking instanceof Booking)) {
       booking = new Booking({ ...booking, guildId });
     }
-    
     if (!this.bookings.has(guildId)) {
       this.bookings.set(guildId, []);
     }
-    
     this.bookings.get(guildId).push(booking);
     return booking;
   }
 
   getBookings(guildId, filters = {}) {
     const bookings = this.bookings.get(guildId) || [];
-    
     let filtered = bookings;
-    if (filters.fanId) {
-      filtered = filtered.filter(b => b.fanId === filters.fanId);
-    }
-    if (filters.date) {
-      filtered = filtered.filter(b => b.date === filters.date);
-    }
-    if (filters.status) {
-      filtered = filtered.filter(b => b.status === filters.status);
-    }
-    
+    if (filters.fanId) filtered = filtered.filter(b => b.fanId === filters.fanId);
+    if (filters.date) filtered = filtered.filter(b => b.date === filters.date);
+    if (filters.status) filtered = filtered.filter(b => b.status === filters.status);
     return filtered;
   }
 
@@ -110,42 +144,39 @@ class Database {
     return false;
   }
 
-  // Tip Methods
+  // ---------------------------------------------------------------------------
+  // Tips
+  // ---------------------------------------------------------------------------
+
   createTip(guildId, tip) {
     if (!(tip instanceof Tip)) {
       tip = new Tip({ ...tip, guildId });
     }
-    
     if (!this.tips.has(guildId)) {
       this.tips.set(guildId, []);
     }
-    
     this.tips.get(guildId).push(tip);
     return tip;
   }
 
   getTips(guildId, filters = {}) {
     const tips = this.tips.get(guildId) || [];
-    
     let filtered = tips;
-    if (filters.creatorId) {
-      filtered = filtered.filter(t => t.creatorId === filters.creatorId);
-    }
-    if (filters.fanId) {
-      filtered = filtered.filter(t => t.fanId === filters.fanId);
-    }
-    
+    if (filters.creatorId) filtered = filtered.filter(t => t.creatorId === filters.creatorId);
+    if (filters.fanId) filtered = filtered.filter(t => t.fanId === filters.fanId);
     return filtered;
   }
 
-  // Utility Methods
+  // ---------------------------------------------------------------------------
+  // Utility
+  // ---------------------------------------------------------------------------
+
   clearGuildData(guildId) {
-    this.creators.delete(guildId);
+    this.deleteCreatorConfig(guildId);
     this.customCommands.delete(guildId);
     this.bookings.delete(guildId);
     this.tips.delete(guildId);
   }
 }
 
-// Export singleton instance
 export const database = new Database();
